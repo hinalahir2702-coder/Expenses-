@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OmniSpend & List Tracker</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --secondary: #64748b;
+            --success: #16a34a;
+            --bg: #f8fafc;
+            --card: #ffffff;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        
+        .header { text-align: center; margin-bottom: 30px; }
+        
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+
+        .card { background: var(--card); padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        
+        h2 { margin-top: 0; color: #1e293b; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+
+        .form-group { margin-bottom: 15px; }
+        input, select, button { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; }
+        
+        button { cursor: pointer; font-weight: 600; transition: 0.2s; border: none; }
+        .btn-add { background: var(--primary); color: white; }
+        .btn-add:hover { background: #1d4ed8; }
+        
+        .stats-bar { display: flex; justify-content: space-between; background: #e2e8f0; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-weight: bold; }
+
+        .list-item { background: #f1f5f9; padding: 12px; border-radius: 8px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .item-info span { display: block; font-size: 0.85em; color: var(--secondary); }
+        
+        .action-btns { display: flex; gap: 5px; width: auto; }
+        .btn-small { width: auto; padding: 5px 10px; font-size: 0.8em; }
+        .btn-buy { background: var(--success); color: white; }
+
+        .filters { background: #fff; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+        .filters .form-group { margin-bottom: 0; flex: 1; min-width: 150px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>OmniSpend & List</h1>
+        <p>Manage your wishlist and track every penny.</p>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h2>Add New Item</h2>
+            <div class="form-group">
+                <label>Item Name</label>
+                <input type="text" id="itemName" placeholder="e.g., Wireless Headphones">
+            </div>
+            <div class="form-group">
+                <label>Estimated Price ($)</label>
+                <input type="number" id="itemPrice" placeholder="0.00">
+            </div>
+            <div class="form-group">
+                <label>Category</label>
+                <select id="itemCat">
+                    <option value="Electronics">Electronics</option>
+                    <option value="Groceries">Groceries</option>
+                    <option value="Fashion">Fashion</option>
+                    <option value="Home">Home</option>
+                    <option value="Other">Other</option>
+                </select>
+            </div>
+            <button class="btn-add" onclick="addItem()">Add to Wishlist</button>
+        </div>
+
+        <div class="card">
+            <h2>Wishlist Items</h2>
+            <div id="wishlistStats" class="stats-bar">Projected Total: $0.00</div>
+            <div id="wishlistDisplay"></div>
+        </div>
+    </div>
+
+    <hr style="margin: 40px 0; border: 0; border-top: 1px solid #cbd5e1;">
+
+    <div class="card">
+        <h2>Expense Report & History</h2>
+        
+        <div class="filters">
+            <div class="form-group">
+                <label>From Date</label>
+                <input type="date" id="filterStart">
+            </div>
+            <div class="form-group">
+                <label>To Date</label>
+                <input type="date" id="filterEnd">
+            </div>
+            <div class="form-group">
+                <label>Category</label>
+                <select id="filterCat">
+                    <option value="All">All Categories</option>
+                    <option value="Electronics">Electronics</option>
+                    <option value="Groceries">Groceries</option>
+                    <option value="Fashion">Fashion</option>
+                    <option value="Home">Home</option>
+                    <option value="Other">Other</option>
+                </select>
+            </div>
+            <button class="btn-add" style="width: auto;" onclick="renderExpenses()">Apply Filters</button>
+        </div>
+
+        <div id="expenseStats" class="stats-bar" style="background: #dcfce7; color: #166534;">
+            Total Spent (Filtered): $0.00
+        </div>
+
+        <div id="expenseDisplay"></div>
+    </div>
+</div>
+
+<script>
+    let wishlist = JSON.parse(localStorage.getItem('wishlist')) || [];
+    let expenses = JSON.parse(localStorage.getItem('expenses')) || [];
+
+    function addItem() {
+        const name = document.getElementById('itemName').value;
+        const price = parseFloat(document.getElementById('itemPrice').value) || 0;
+        const cat = document.getElementById('itemCat').value;
+
+        if(!name) return alert("Please enter an item name");
+
+        wishlist.push({ id: Date.now(), name, price, cat });
+        saveAndRender();
+        document.getElementById('itemName').value = '';
+        document.getElementById('itemPrice').value = '';
+    }
+
+    function buyItem(id) {
+        const itemIndex = wishlist.findIndex(i => i.id === id);
+        const item = wishlist[itemIndex];
+        
+        const finalPrice = prompt(`Confirm purchase price for ${item.name}:`, item.price);
+        
+        if (finalPrice !== null) {
+            expenses.push({
+                ...item,
+                price: parseFloat(finalPrice),
+                date: new Date().toISOString().split('T')[0]
+            });
+            wishlist.splice(itemIndex, 1);
+            saveAndRender();
+        }
+    }
+
+    function deleteItem(id, listType) {
+        if(listType === 'wish') {
+            wishlist = wishlist.filter(i => i.id !== id);
+        } else {
+            expenses = expenses.filter(i => i.id !== id);
+        }
+        saveAndRender();
+    }
+
+    function saveAndRender() {
+        localStorage.setItem('wishlist', JSON.stringify(wishlist));
+        localStorage.setItem('expenses', JSON.stringify(expenses));
+        renderWishlist();
+        renderExpenses();
+    }
+
+    function renderWishlist() {
+        const display = document.getElementById('wishlistDisplay');
+        const stats = document.getElementById('wishlistStats');
+        let total = 0;
+        display.innerHTML = '';
+
+        wishlist.forEach(item => {
+            total += item.price;
+            display.innerHTML += `
+                <div class="list-item">
+                    <div class="item-info">
+                        <strong>${item.name}</strong>
+                        <span>${item.cat} | Est: $${item.price.toFixed(2)}</span>
+                    </div>
+                    <div class="action-btns">
+                        <button class="btn-small btn-buy" onclick="buyItem(${item.id})">Buy</button>
+                        <button class="btn-small" onclick="deleteItem(${item.id}, 'wish')">X</button>
+                    </div>
+                </div>`;
+        });
+        stats.innerText = `Projected Total: $${total.toFixed(2)}`;
+    }
+
+    function renderExpenses() {
+        const display = document.getElementById('expenseDisplay');
+        const stats = document.getElementById('expenseStats');
+        const start = document.getElementById('filterStart').value;
+        const end = document.getElementById('filterEnd').value;
+        const cat = document.getElementById('filterCat').value;
+
+        let total = 0;
+        display.innerHTML = '';
+
+        const filtered = expenses.filter(item => {
+            const dateMatch = (!start || item.date >= start) && (!end || item.date <= end);
+            const catMatch = (cat === 'All' || item.cat === cat);
+            return dateMatch && catMatch;
+        });
+
+        filtered.sort((a,b) => new Date(b.date) - new Date(a.date)).forEach(item => {
+            total += item.price;
+            display.innerHTML += `
+                <div class="list-item">
+                    <div class="item-info">
+                        <strong>${item.name}</strong>
+                        <span>${item.date} | ${item.cat}</span>
+                    </div>
+                    <div>
+                        <strong>$${item.price.toFixed(2)}</strong>
+                        <button class="btn-small" style="margin-left:10px" onclick="deleteItem(${item.id}, 'exp')">X</button>
+                    </div>
+                </div>`;
+        });
+        stats.innerText = `Total Spent (Filtered): $${total.toFixed(2)}`;
+    }
+
+    // Initial Load
+    renderWishlist();
+    renderExpenses();
+</script>
+
+</body>
+</html>
